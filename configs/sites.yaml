@@ -1,0 +1,22 @@
+hansen_tiles:
+  kenya: "00N_030E"
+  rondonia_brazil: "10S_070W"
+  riau_indonesia: "10N_100E"
+
+candidate_sites:
+  kenya_mau:
+    name: "Mau Forest Complex"
+    bbox: [35.40, -0.75, 36.05, -0.25]
+    crs: "EPSG:32736"
+  kenya_mt_kenya:
+    name: "Mount Kenya Forest"
+    bbox: [37.05, -0.45, 37.60, 0.15]
+    crs: "EPSG:32737"
+  kenya_aberdare:
+    name: "Aberdare Range"
+    bbox: [36.55, -0.80, 36.90, -0.15]
+    crs: "EPSG:32737"
+  benchmark_rondonia:
+    name: "Rondonia Benchmark (Brazil)"
+    bbox: [-63.50, -10.50, -62.50, -9.50]
+    crs: "EPSG:32720"
