@@ -1,0 +1,13 @@
+{
+  "site": "kenya_mau",
+  "site_label": "Eastern Mau — Pilot Zone",
+  "baseline_window": "2023-01-01 to 2023-04-01",
+  "target_window": "2026-01-01 to 2026-04-01",
+  "date_window": "Jan–Mar 2023 vs. Jan–Mar 2026",
+  "pilot_monitored_km2": 25,
+  "total_forest_ha": 412500.0,
+  "detected_loss_ha": 14.2,
+  "loss_percentage": 0.57,
+  "model_f1_score": 0.84,
+  "consensus_rule": "2-of-3 (Hansen GFC v1.13 + GFW Integrated + Sentinel-1 SAR)"
+}
