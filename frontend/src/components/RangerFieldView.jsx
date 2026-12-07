@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Polygon, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, ImageOverlay, Polygon, useMap } from 'react-leaflet';
 import {
   Navigation,
   AlertCircle,
@@ -28,6 +28,7 @@ function formatCoords(lat, lng) {
 export function RangerFieldView({
   user,
   alerts,
+  pilotOverlay,
   selectedId,
   onSelectAlert,
   onUpdateStatus,
@@ -47,7 +48,10 @@ export function RangerFieldView({
 
   if (!activeAlert || !props) return null;
 
-  const polygonCoords = activeAlert.geometry.coordinates[0].map(([lng, lat]) => [lat, lng]);
+  const polygonCoords =
+    activeAlert.geometry.type === 'MultiPolygon'
+      ? activeAlert.geometry.coordinates[0][0].map(([lng, lat]) => [lat, lng])
+      : activeAlert.geometry.coordinates[0].map(([lng, lat]) => [lat, lng]);
   const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${props.centroid_lat},${props.centroid_lng}`;
 
   const submitVerification = (statusKey, label) => {
@@ -225,6 +229,13 @@ export function RangerFieldView({
                     className="h-full w-full"
                   >
                     <TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+                    {pilotOverlay && (
+                      <ImageOverlay
+                        url={viewPeriod === 'before' ? pilotOverlay.before_2023 : pilotOverlay.after_2026}
+                        bounds={pilotOverlay.bounds}
+                        opacity={0.92}
+                      />
+                    )}
                     <Polygon
                       positions={polygonCoords}
                       pathOptions={{

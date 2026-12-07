@@ -4,11 +4,12 @@ import { BrandLogo } from './BrandLogo';
 
 const DEMO_OTP = '482910';
 
-export function OtpLoginModal({ onBack, onAuthenticated }) {
+export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
   const [step, setStep] = useState(1); // 1 = Phone Entry, 2 = OTP Verification
   const [role, setRole] = useState('ranger'); // 'ranger' | 'coordinator'
   const [phoneDigits, setPhoneDigits] = useState('712 884 210');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const [sandboxHint, setSandboxHint] = useState(DEMO_OTP);
   const [countdown, setCountdown] = useState(60);
   const [error, setError] = useState('');
   const inputRefs = useRef([]);
@@ -21,13 +22,28 @@ export function OtpLoginModal({ onBack, onAuthenticated }) {
 
   const cleanPhone = phoneDigits.replace(/\s+/g, '');
 
-  const handleSendCode = (e) => {
+  const handleSendCode = async (e) => {
     e.preventDefault();
     if (cleanPhone.length < 9) {
       setError('Enter a valid 9-digit Kenyan mobile number after +254.');
       return;
     }
     setError('');
+    if (apiBase) {
+      try {
+        const res = await fetch(`${apiBase}/api/auth/send-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: `+254${cleanPhone}`, role }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.sandbox_hint) setSandboxHint(data.sandbox_hint);
+        }
+      } catch {
+        // Fallback to sandbox hint
+      }
+    }
     setStep(2);
     setCountdown(60);
     setOtp(['', '', '', '', '', '']);
@@ -51,14 +67,31 @@ export function OtpLoginModal({ onBack, onAuthenticated }) {
     }
   };
 
-  const handleVerify = (e) => {
+  const handleVerify = async (e) => {
     e.preventDefault();
     const entered = otp.join('');
     if (entered.length < 6) {
       setError('Enter all 6 verification digits.');
       return;
     }
-    // Accept the demo OTP or any 6 digits in Hackathon Sandbox mode
+
+    if (apiBase) {
+      try {
+        const res = await fetch(`${apiBase}/api/auth/verify-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: `+254${cleanPhone}`, code: entered, role }),
+        });
+        if (res.ok) {
+          const user = await res.json();
+          onAuthenticated(user);
+          return;
+        }
+      } catch {
+        // Fallback to local session
+      }
+    }
+
     onAuthenticated({
       role,
       phone: `+254 ${phoneDigits.trim()}`,
@@ -68,7 +101,7 @@ export function OtpLoginModal({ onBack, onAuthenticated }) {
   };
 
   const fillDemoOtp = () => {
-    setOtp(DEMO_OTP.split(''));
+    setOtp((sandboxHint || DEMO_OTP).split(''));
     setError('');
   };
 
@@ -201,7 +234,8 @@ export function OtpLoginModal({ onBack, onAuthenticated }) {
             {/* Hackathon Sandbox Hint */}
             <div className="mt-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-mau-deep">
               <span>
-                AT Sandbox Demo OTP: <strong className="font-mono tracking-wider">{DEMO_OTP}</strong>
+                AT Sandbox Demo OTP:{' '}
+                <strong className="font-mono tracking-wider">{sandboxHint || DEMO_OTP}</strong>
               </span>
               <button
                 type="button"

@@ -1,16 +1,15 @@
 export const STUDY_SITES = {
   kenya_mau: {
     id: 'kenya_mau',
-    label: 'Eastern Mau — Pilot Zone',
+    label: 'Mau Forest Complex',
     name: 'Mau Forest Complex',
     status: 'Active Pilot',
     crs: 'EPSG:32736',
-    bbox: [35.40, -0.75, 36.05, -0.25], // [minLng, minLat, maxLng, maxLat] from configs/sites.yaml
+    bbox: [35.40, -0.75, 36.05, -0.25],
     center: [-0.4875, 35.9145],
-    zoom: 14,
-    monitoredKm2: 25,
+    zoom: 13,
     description:
-      'Active 10 m Sentinel-2 + Sentinel-1 SAR pilot sector protecting the Njoro & Mara headwaters.',
+      'Active 10 m Sentinel-2 + Sentinel-1 SAR + Hugging Face U-Net monitoring protecting Mau headwaters.',
   },
   kenya_mt_kenya: {
     id: 'kenya_mt_kenya',
@@ -21,7 +20,6 @@ export const STUDY_SITES = {
     bbox: [37.05, -0.45, 37.60, 0.15],
     center: [-0.15, 37.325],
     zoom: 11,
-    monitoredKm2: 0,
     description:
       'Montane bamboo and closed-canopy water tower queued for Phase 2 U-Net domain adaptation.',
   },
@@ -34,9 +32,38 @@ export const STUDY_SITES = {
     bbox: [36.55, -0.80, 36.90, -0.15],
     center: [-0.475, 36.725],
     zoom: 11,
-    monitoredKm2: 0,
     description:
       'Critical Nairobi & Tana watershed range scheduled for Phase 2 multi-sensor monitoring.',
+  },
+};
+
+export const MONITORING_SCOPES = {
+  pilot: {
+    id: 'pilot',
+    label: 'Sector Patrol (25 km²)',
+    shortLabel: '25 km² Sector',
+    area_km2: 25,
+    bbox: [35.885, -0.515, 35.945, -0.455], // [minLng, minLat, maxLng, maxLat]
+    center: [-0.485, 35.915],
+    zoom: 13,
+  },
+  block: {
+    id: 'block',
+    label: 'Eastern Mau Block (250 km²)',
+    shortLabel: '250 km² Block',
+    area_km2: 250,
+    bbox: [35.80, -0.60, 36.02, -0.38],
+    center: [-0.49, 35.91],
+    zoom: 11,
+  },
+  complex: {
+    id: 'complex',
+    label: 'Full Mau Complex (4,011 km²)',
+    shortLabel: '4,011 km² Complex',
+    area_km2: 4011,
+    bbox: [35.40, -0.75, 36.05, -0.25],
+    center: [-0.50, 35.725],
+    zoom: 10,
   },
 };
 
