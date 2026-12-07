@@ -1,0 +1,37 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Dense Closed Canopy (NDVI > 0.72)", "ndvi_mean": 0.78 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [35.896, -0.472],
+            [35.933, -0.472],
+            [35.933, -0.502],
+            [35.896, -0.502],
+            [35.896, -0.472]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "NDVI Drop Zone (dNDVI < -0.25)", "ndvi_mean": -0.31 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [35.9125, -0.4815],
+            [35.9165, -0.4818],
+            [35.9168, -0.4852],
+            [35.9126, -0.4850],
+            [35.9125, -0.4815]
+          ]
+        ]
+      }
+    }
+  ]
+}

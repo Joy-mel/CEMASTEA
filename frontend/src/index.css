@@ -1,0 +1,43 @@
+@import 'leaflet/dist/leaflet.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+}
+
+/* Subtle topographic wave pattern for OTP login screen */
+.topo-bg {
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg width='800' height='400' viewBox='0 0 800 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 120 Q 200 60 400 130 T 800 100' fill='none' stroke='%23e2e8f0' stroke-width='1.2' opacity='0.65'/%3E%3Cpath d='M0 200 Q 220 150 440 210 T 800 185' fill='none' stroke='%23e2e8f0' stroke-width='1.2' opacity='0.65'/%3E%3Cpath d='M0 290 Q 180 240 420 300 T 800 265' fill='none' stroke='%23e2e8f0' stroke-width='1.2' opacity='0.65'/%3E%3Cpath d='M0 55 Q 250 10 500 65 T 800 40' fill='none' stroke='%23dcfce7' stroke-width='1.2' opacity='0.75'/%3E%3C/svg%3E");
+  background-size: cover;
+  background-position: center;
+}
+
+/* Leaflet map container tweaks */
+.leaflet-container {
+  font-family: inherit;
+  background-color: #163020;
+}
+
+/* Remove default polygon focus outline on click */
+.leaflet-interactive:focus {
+  outline: none;
+}
+
+/* Floating hotspot pill labels on map */
+.mau-hotspot-tooltip {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.mau-hotspot-tooltip::before {
+  display: none !important;
+}

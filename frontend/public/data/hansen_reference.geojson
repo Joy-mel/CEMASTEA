@@ -1,0 +1,37 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "source": "Hansen GFC v1.13", "loss_year": 2024 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [35.9134, -0.4824],
+            [35.9152, -0.4825],
+            [35.9154, -0.4841],
+            [35.9135, -0.4841],
+            [35.9134, -0.4824]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "source": "Hansen GFC v1.13", "loss_year": 2024 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [35.9006, -0.4946],
+            [35.9034, -0.4948],
+            [35.9038, -0.4968],
+            [35.9009, -0.4969],
+            [35.9006, -0.4946]
+          ]
+        ]
+      }
+    }
+  ]
+}

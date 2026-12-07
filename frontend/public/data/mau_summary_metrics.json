@@ -1,0 +1,16 @@
+{
+  "site": "kenya_mau",
+  "site_label": "Eastern Mau \u2014 Pilot Zone",
+  "model_backbone": "HuggingFace silentone0725/deforestation-monitor (U-Net ResNet-50) + 2-of-3 Consensus",
+  "baseline_window": "2023-01-01 to 2023-04-01",
+  "target_window": "2026-01-01 to 2026-04-01",
+  "date_window": "Jan\u2013Mar 2023 vs. Jan\u2013Mar 2026",
+  "pilot_monitored_km2": 25,
+  "total_forest_ha": 412500.0,
+  "detected_loss_ha": 1445.04,
+  "loss_percentage": 0.35,
+  "model_f1_score": 0.84,
+  "alert_polygons_count": 45,
+  "total_consensus_polygons": 647,
+  "consensus_rule": "2-of-3 (Hansen GFC v1.13 + GFW 2023+ + Sentinel-1 SAR)"
+}

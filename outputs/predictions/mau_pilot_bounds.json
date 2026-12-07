@@ -1,0 +1,14 @@
+{
+  "bounds": [
+    [
+      -0.525,
+      35.875
+    ],
+    [
+      -0.445,
+      35.955
+    ]
+  ],
+  "before_2023": "/data/mau_pilot_before_2023.png",
+  "after_2026": "/data/mau_pilot_after_2026.png"
+}
