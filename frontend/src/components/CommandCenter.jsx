@@ -13,17 +13,18 @@ import {
   Calendar,
   ChevronDown,
   MessageSquare,
-  CheckCircle2,
-  Flame,
-  XCircle,
   MoveHorizontal,
   Smartphone,
+  Building2,
   LogOut,
-  Info,
-  Crosshair,
+  Layers,
   Send,
   Maximize2,
   Zap,
+  FileText,
+  Download,
+  UserPlus,
+  CheckCircle2,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { STUDY_SITES, MONITORING_SCOPES, STATUS_META } from '../data/sites';
@@ -54,31 +55,22 @@ function toLatLngRings(geometry) {
   return [];
 }
 
-/** Keeps the "Before" comparison MapContainer locked in sync with the interactive "After" map. */
 function MapController({ targetView, focusTarget, onSyncView }) {
   const map = useMap();
 
   useEffect(() => {
-    const sync = () => {
-      onSyncView(map.getCenter(), map.getZoom());
-    };
+    const sync = () => onSyncView(map.getCenter(), map.getZoom());
     map.on('move zoom moveend zoomend', sync);
     sync();
-    return () => {
-      map.off('move zoom moveend zoomend', sync);
-    };
+    return () => map.off('move zoom moveend zoomend', sync);
   }, [map, onSyncView]);
 
   useEffect(() => {
-    if (targetView) {
-      map.flyTo(targetView.center, targetView.zoom, { duration: 0.65 });
-    }
+    if (targetView) map.flyTo(targetView.center, targetView.zoom, { duration: 0.65 });
   }, [map, targetView]);
 
   useEffect(() => {
-    if (focusTarget) {
-      map.flyTo(focusTarget, 15, { duration: 0.6 });
-    }
+    if (focusTarget) map.flyTo(focusTarget, 15, { duration: 0.6 });
   }, [map, focusTarget]);
 
   return null;
@@ -87,9 +79,7 @@ function MapController({ targetView, focusTarget, onSyncView }) {
 function BeforeMapFollower({ center, zoom }) {
   const map = useMap();
   useEffect(() => {
-    if (center) {
-      map.setView(center, zoom, { animate: false });
-    }
+    if (center) map.setView(center, zoom, { animate: false });
   }, [map, center, zoom]);
   return null;
 }
@@ -97,37 +87,45 @@ function BeforeMapFollower({ center, zoom }) {
 export function CommandCenter({
   user,
   alerts,
+  rangers,
   metrics,
   pilotOverlay,
   ndviLayer,
   hansenLayer,
-  apiOnline,
+  apiBase,
   selectedId,
   onSelectAlert,
-  onUpdateStatus,
+  onAssignRanger,
   onDispatchSms,
-  onSwitchToRanger,
+  onAddRanger,
+  onSwitchRole,
   onBackToLanding,
   onLogout,
 }) {
+  const [activeTab, setActiveTab] = useState('map'); // 'map' | 'audit' | 'reports' | 'rangers'
   const [siteKey, setSiteKey] = useState('kenya_mau');
-  const [scopeKey, setScopeKey] = useState('pilot'); // 'pilot' | 'block' | 'complex'
+  const [scopeKey, setScopeKey] = useState('pilot');
   const [splitPct, setSplitPct] = useState(38);
   const [draggingSplit, setDraggingSplit] = useState(false);
+  const [showLayerMenu, setShowLayerMenu] = useState(false);
   const [showAiAlerts, setShowAiAlerts] = useState(true);
   const [showNdvi, setShowNdvi] = useState(false);
   const [showHansen, setShowHansen] = useState(false);
-  const [showMethodology, setShowMethodology] = useState(false);
   const [smsToast, setSmsToast] = useState(null);
   const [syncCenter, setSyncCenter] = useState(MONITORING_SCOPES.pilot.center);
   const [syncZoom, setSyncZoom] = useState(MONITORING_SCOPES.pilot.zoom);
   const [focusTarget, setFocusTarget] = useState(null);
 
+  // New ranger registration form state
+  const [newRangerName, setNewRangerName] = useState('');
+  const [newRangerPhone, setNewRangerPhone] = useState('');
+  const [newRangerSector, setNewRangerSector] = useState('Njoro Sector');
+  const [rangerSavedMsg, setRangerSavedMsg] = useState('');
+
   const mapWrapperRef = useRef(null);
   const activeSite = STUDY_SITES[siteKey];
   const activeScope = MONITORING_SCOPES[scopeKey];
 
-  // Filter alerts cleanly by the selected km² monitoring scope
   const scopedAlerts = useMemo(() => {
     if (siteKey !== 'kenya_mau') return [];
     const [minLng, minLat, maxLng, maxLat] = activeScope.bbox;
@@ -144,22 +142,31 @@ export function CommandCenter({
     return inside.length > 0 ? inside : alerts;
   }, [alerts, siteKey, activeScope]);
 
-  const selectedFeature = useMemo(() => {
-    return (
+  const selectedFeature = useMemo(
+    () =>
       scopedAlerts.find((f) => f.properties.polygon_id === selectedId) ||
       scopedAlerts[0] ||
-      null
-    );
-  }, [scopedAlerts, selectedId]);
+      null,
+    [scopedAlerts, selectedId]
+  );
 
   const pendingCount = useMemo(
     () => scopedAlerts.filter((f) => f.properties.status === 'unverified').length,
     [scopedAlerts]
   );
 
+  const confirmedCount = useMemo(
+    () => alerts.filter((f) => f.properties.status === 'confirmed_clearing').length,
+    [alerts]
+  );
+
+  const falseAlarmCount = useMemo(
+    () => alerts.filter((f) => f.properties.status === 'false_alarm').length,
+    [alerts]
+  );
+
   const totalFlaggedHa = useMemo(() => {
     if (scopeKey === 'complex' && metrics?.detected_loss_ha && alerts.length > 6) {
-      // Show total consensus area across entire 4,011 km² complex when in Full Complex scope
       return metrics.detected_loss_ha.toLocaleString();
     }
     return scopedAlerts
@@ -167,6 +174,18 @@ export function CommandCenter({
       .reduce((acc, f) => acc + Number(f.properties.area_ha || 0), 0)
       .toFixed(1);
   }, [scopedAlerts, scopeKey, metrics, alerts.length]);
+
+  const sectorBreakdown = useMemo(() => {
+    const groups = {};
+    for (const f of alerts) {
+      const s = f.properties.sector_name || 'Mau Sector';
+      if (!groups[s]) groups[s] = { sector: s, count: 0, area_ha: 0, verified: 0 };
+      groups[s].count += 1;
+      groups[s].area_ha += Number(f.properties.area_ha || 0);
+      if (f.properties.status !== 'unverified') groups[s].verified += 1;
+    }
+    return Object.values(groups);
+  }, [alerts]);
 
   const handleSyncView = useMemo(
     () => (center, zoom) => {
@@ -185,23 +204,65 @@ export function CommandCenter({
 
   const handleSendSms = () => {
     if (!selectedFeature) return;
-    const { polygon_id, area_ha, centroid_lat, centroid_lng, catchment } = selectedFeature.properties;
-    onDispatchSms(polygon_id);
+    const p = selectedFeature.properties;
+    const assignedRanger =
+      rangers.find((r) => r.user_id === p.assigned_ranger_id) || rangers[0];
+    onDispatchSms(p.polygon_id, assignedRanger?.user_id, assignedRanger?.phone);
     setSmsToast({
-      id: polygon_id,
-      to: user?.phone || '+254 712 884 210',
-      text: `MauWatch ALERT #${polygon_id}: ${area_ha} ha possible clearing in ${catchment}. GPS: ${centroid_lat.toFixed(
+      id: p.polygon_id,
+      to: `${assignedRanger?.name || 'Ranger'} (${assignedRanger?.phone || '+254712884210'})`,
+      text: `MauWatch ALERT #${p.polygon_id} (${p.sector_name}): ${p.area_ha} ha possible clearing. GPS: ${p.centroid_lat.toFixed(
         4
-      )}, ${centroid_lng.toFixed(4)}. Open Field View to verify.`,
+      )}, ${p.centroid_lng.toFixed(4)} (${p.distance_km} km away).`,
     });
   };
 
-  const targetView = useMemo(() => {
-    if (siteKey !== 'kenya_mau') {
-      return { center: activeSite.center, zoom: activeSite.zoom };
+  const handleCreateRanger = async (e) => {
+    e.preventDefault();
+    if (!newRangerName.trim() || !newRangerPhone.trim()) return;
+    await onAddRanger({
+      name: newRangerName.trim(),
+      phone: newRangerPhone.trim(),
+      sector: newRangerSector,
+    });
+    setNewRangerName('');
+    setNewRangerPhone('');
+    setRangerSavedMsg('Verified ranger added to station roster.');
+    setTimeout(() => setRangerSavedMsg(''), 3500);
+  };
+
+  const handleExportReport = (fmt) => {
+    if (apiBase) {
+      window.open(`${apiBase}/api/reports/export?kind=station&fmt=${fmt}`, '_blank');
+      return;
     }
-    return { center: activeScope.center, zoom: activeScope.zoom };
-  }, [siteKey, activeSite, activeScope]);
+    // Offline fallback CSV download
+    const headers = ['Alert ID', 'Sector', 'Area (ha)', 'Assigned Ranger', 'Status', 'Verified Date'];
+    const rows = alerts.map((f) => [
+      f.properties.polygon_id,
+      f.properties.sector_name || 'Mau',
+      f.properties.area_ha,
+      f.properties.assigned_ranger_id || 'RNG-04',
+      f.properties.status,
+      f.properties.verified_at || 'Pending',
+    ]);
+    const csv = [headers, ...rows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mauwatch_station_audit.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const targetView = useMemo(
+    () =>
+      siteKey !== 'kenya_mau'
+        ? { center: activeSite.center, zoom: activeSite.zoom }
+        : { center: activeScope.center, zoom: activeScope.zoom },
+    [siteKey, activeSite, activeScope]
+  );
 
   const activeBounds = useMemo(() => {
     const bbox = siteKey === 'kenya_mau' ? activeScope.bbox : activeSite.bbox;
@@ -233,21 +294,10 @@ export function CommandCenter({
             fillColor: color,
             fillOpacity: isSelected ? 0.36 : 0.2,
           }}
-          eventHandlers={
-            interactive
-              ? {
-                  click: () => onSelectAlert(props.polygon_id),
-                }
-              : undefined
-          }
+          eventHandlers={interactive ? { click: () => onSelectAlert(props.polygon_id) } : undefined}
         >
           {showLabel && (
-            <Tooltip
-              permanent
-              direction="right"
-              offset={[6, 0]}
-              className="mau-hotspot-tooltip"
-            >
+            <Tooltip permanent direction="right" offset={[6, 0]} className="mau-hotspot-tooltip">
               <div
                 style={{ backgroundColor: color }}
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white shadow-md ${
@@ -264,95 +314,66 @@ export function CommandCenter({
     });
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen lg:overflow-hidden">
-      {/* Top Header Bar */}
-      <header className="z-30 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white px-4 py-2.5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2.5">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 lg:h-screen lg:overflow-hidden">
+      {/* Top Coordinator Header */}
+      <header className="z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+        <div className="flex items-center gap-6">
           <button
             type="button"
             onClick={onBackToLanding}
             className="rounded-lg p-0.5 transition hover:bg-slate-50"
-            title="Return to Public Landing Page"
+            title="Return to Landing Page"
           >
             <BrandLogo compact />
           </button>
 
-          {/* Study Site Selector */}
-          <div className="relative">
-            <select
-              aria-label="Study site"
-              value={siteKey}
-              onChange={(e) => {
-                setSiteKey(e.target.value);
-                setFocusTarget(null);
-              }}
-              className="appearance-none rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-3 pr-7 text-xs font-semibold text-slate-800 outline-none transition hover:border-slate-300 focus:border-mau-deep"
-            >
-              {Object.values(STUDY_SITES).map((site) => (
-                <option key={site.id} value={site.id}>
-                  {site.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-          </div>
-
-          {/* Changeable Area (km²) Scope Selector */}
-          {siteKey === 'kenya_mau' && (
-            <div className="relative">
-              <select
-                aria-label="Monitoring scope area"
-                value={scopeKey}
-                onChange={(e) => {
-                  setScopeKey(e.target.value);
-                  setFocusTarget(null);
-                }}
-                className="appearance-none rounded-lg border border-emerald-200 bg-emerald-50/70 py-1.5 pl-3 pr-7 text-xs font-semibold text-mau-deep outline-none transition hover:border-mau-emerald focus:border-mau-deep"
+          {/* Clean Top Navigation Tabs */}
+          <nav className="flex items-center gap-1 sm:gap-2">
+            {[
+              { id: 'map', label: 'Dispatch Map' },
+              { id: 'audit', label: 'Verification Audit' },
+              { id: 'reports', label: 'Reports' },
+              { id: 'rangers', label: `Rangers (${rangers.length})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`border-b-2 px-2.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                  activeTab === tab.id
+                    ? 'border-mau-deep text-mau-deep'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
               >
-                {Object.values(MONITORING_SCOPES).map((scope) => (
-                  <option key={scope.id} value={scope.id}>
-                    {scope.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mau-deep" />
-            </div>
-          )}
-
-          {/* Date Comparison Pill */}
-          <div className="hidden items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 xl:inline-flex">
-            <Calendar className="h-3.5 w-3.5 text-mau-emerald" />
-            <span>{metrics?.date_window || 'Jan–Mar 2023 vs. Jan–Mar 2026'}</span>
-          </div>
+                {tab.label}
+              </button>
+            ))}
+          </nav>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowMethodology((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900"
-          >
-            <Info className="h-3.5 w-3.5 text-mau-emerald" />
-            <span className="hidden sm:inline">Model &amp; Ethics</span>
-          </button>
-
-          {/* Demo Role Switcher */}
-          <button
-            type="button"
-            onClick={onSwitchToRanger}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-mau-deep transition hover:bg-emerald-100"
-            title="Preview Mobile Field Ranger View"
+            onClick={() => onSwitchRole('ranger')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-mau-deep transition hover:bg-emerald-100"
           >
             <Smartphone className="h-3.5 w-3.5" />
-            <span>Field Ranger View</span>
+            <span className="hidden sm:inline">Ranger View</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSwitchRole('ngo')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <Building2 className="h-3.5 w-3.5 text-mau-emerald" />
+            <span className="hidden sm:inline">NGO View</span>
           </button>
 
-          {/* Officer Profile Badge */}
           <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs md:flex">
-            <span className={`h-2 w-2 rounded-full ${apiOnline ? 'bg-emerald-500' : 'bg-mau-emerald'}`} />
+            <span className="h-2 w-2 rounded-full bg-mau-emerald" />
             <span className="font-semibold text-slate-800">{user?.name || 'Wanjiku Kamau'}</span>
             <span className="text-slate-400">•</span>
-            <span className="text-slate-500">{user?.roleLabel || 'Station Coordinator'}</span>
+            <span className="text-slate-500">{user?.user_id || 'CRD-01'}</span>
           </div>
 
           <button
@@ -366,506 +387,631 @@ export function CommandCenter({
         </div>
       </header>
 
-      {/* Methodology & Model Contract Banner (collapsible) */}
-      {showMethodology && (
-        <div className="border-b border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs text-slate-700">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-            <div>
-              <strong className="text-mau-deep">AI Pipeline:</strong>{' '}
-              {metrics?.model_backbone || 'HuggingFace silentone0725/deforestation-monitor (U-Net ResNet-50) + 2-of-3 Consensus'}{' '}
-              • 10 m Sentinel-2 (2023 vs. 2026) •{' '}
-              <strong>Auto-SMS Dispatch:</strong> enabled for ≥85% confidence with ≥2 sensor votes.
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowMethodology(false)}
-              className="font-semibold text-mau-deep underline"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Main 70 / 30 Split Workspace */}
-      <div className="flex flex-1 flex-col lg:flex-row lg:overflow-hidden">
-        {/* LEFT: Interactive Satellite Map Canvas (70%) */}
-        <div
-          ref={mapWrapperRef}
-          onPointerMove={(e) => {
-            if (draggingSplit) updateSplitFromClientX(e.clientX);
-          }}
-          onPointerUp={() => setDraggingSplit(false)}
-          onPointerLeave={() => setDraggingSplit(false)}
-          className="relative h-[58vh] w-full select-none overflow-hidden bg-emerald-950 lg:h-full lg:w-[70%]"
-        >
-          {/* Main Interactive Map ("AFTER" 2026 Layer + Interactive Polygons) */}
-          <MapContainer
-            center={activeScope.center}
-            zoom={activeScope.zoom}
-            className="h-full w-full"
-            zoomControl={true}
-          >
-            <TileLayer
-              attribution="Imagery &copy; Esri / Copernicus Sentinel-2"
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-            />
-
-            {/* Real Sentinel-2 2026 Composite Overlay for Eastern Mau Pilot */}
-            {pilotOverlay?.after_2026 && siteKey === 'kenya_mau' && (
-              <ImageOverlay
-                url={pilotOverlay.after_2026}
-                bounds={pilotOverlay.bounds}
-                opacity={0.92}
-              />
-            )}
-
-            {/* Monitoring scope bounding box */}
-            <Rectangle
-              bounds={activeBounds}
-              pathOptions={{
-                color: '#86efac',
-                weight: 1.5,
-                dashArray: '6 6',
-                fillOpacity: 0.01,
-              }}
-            />
-
-            {/* Optional NDVI Vegetation Baseline Layer */}
-            {showNdvi && ndviLayer && siteKey === 'kenya_mau' && (
-              <GeoJSON
-                key="ndvi-layer"
-                data={ndviLayer}
-                style={(feature) => ({
-                  color: feature.properties.ndvi_mean < 0 ? '#f97316' : '#22c55e',
-                  weight: 1.5,
-                  dashArray: '4 4',
-                  fillColor: feature.properties.ndvi_mean < 0 ? '#fb923c' : '#4ade80',
-                  fillOpacity: feature.properties.ndvi_mean < 0 ? 0.25 : 0.1,
-                })}
-              />
-            )}
-
-            {/* Optional Hansen GFC Reference Layer */}
-            {showHansen && hansenLayer && siteKey === 'kenya_mau' && (
-              <GeoJSON
-                key="hansen-layer"
-                data={hansenLayer}
-                style={{
-                  color: '#facc15',
-                  weight: 2.5,
-                  fillColor: '#fde047',
-                  fillOpacity: 0.22,
-                }}
-              />
-            )}
-
-            {renderPolygons(true)}
-
-            <MapController
-              targetView={targetView}
-              focusTarget={focusTarget}
-              onSyncView={handleSyncView}
-            />
-          </MapContainer>
-
-          {/* Clipped "BEFORE" (Jan–Mar 2023) Comparison Map + Non-interactive Polygon Mirrors */}
+      {/* TAB 1: DISPATCH MAP */}
+      {activeTab === 'map' && (
+        <div className="flex flex-1 flex-col lg:flex-row lg:overflow-hidden">
+          {/* Map Canvas (65%) */}
           <div
-            className="pointer-events-none absolute inset-0 z-[410]"
-            style={{
-              clipPath: `inset(0 ${100 - splitPct}% 0 0)`,
+            ref={mapWrapperRef}
+            onPointerMove={(e) => {
+              if (draggingSplit) updateSplitFromClientX(e.clientX);
             }}
+            onPointerUp={() => setDraggingSplit(false)}
+            onPointerLeave={() => setDraggingSplit(false)}
+            className="relative h-[58vh] w-full select-none overflow-hidden bg-emerald-950 lg:h-full lg:w-[65%]"
           >
             <MapContainer
-              center={syncCenter}
-              zoom={syncZoom}
-              zoomControl={false}
-              attributionControl={false}
-              dragging={false}
-              scrollWheelZoom={false}
-              doubleClickZoom={false}
-              boxZoom={false}
-              keyboard={false}
+              center={activeScope.center}
+              zoom={activeScope.zoom}
               className="h-full w-full"
+              zoomControl={true}
             >
-              <TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
-              {pilotOverlay?.before_2023 && siteKey === 'kenya_mau' && (
+              <TileLayer
+                attribution="Imagery &copy; Esri / Copernicus Sentinel-2"
+                url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+              />
+              {pilotOverlay?.after_2026 && siteKey === 'kenya_mau' && (
                 <ImageOverlay
-                  url={pilotOverlay.before_2023}
+                  url={pilotOverlay.after_2026}
                   bounds={pilotOverlay.bounds}
-                  opacity={0.94}
+                  opacity={0.92}
                 />
               )}
-              {renderPolygons(false)}
-              <BeforeMapFollower center={syncCenter} zoom={syncZoom} />
+              <Rectangle
+                bounds={activeBounds}
+                pathOptions={{ color: '#86efac', weight: 1.5, dashArray: '6 6', fillOpacity: 0.01 }}
+              />
+              {showNdvi && ndviLayer && siteKey === 'kenya_mau' && (
+                <GeoJSON
+                  key="ndvi-layer"
+                  data={ndviLayer}
+                  style={(feature) => ({
+                    color: feature.properties.ndvi_mean < 0 ? '#f97316' : '#22c55e',
+                    weight: 1.5,
+                    dashArray: '4 4',
+                    fillOpacity: 0.16,
+                  })}
+                />
+              )}
+              {showHansen && hansenLayer && siteKey === 'kenya_mau' && (
+                <GeoJSON
+                  key="hansen-layer"
+                  data={hansenLayer}
+                  style={{ color: '#facc15', weight: 2.5, fillOpacity: 0.22 }}
+                />
+              )}
+              {renderPolygons(true)}
+              <MapController targetView={targetView} focusTarget={focusTarget} onSyncView={handleSyncView} />
             </MapContainer>
-          </div>
 
-          {/* Floating Before / After Labels & Reset View Button */}
-          <div className="absolute left-14 top-3.5 z-[430] flex items-center gap-2">
-            <div className="pointer-events-none rounded-lg bg-white/95 px-3 py-1 text-xs font-semibold text-slate-800 shadow-md backdrop-blur">
-              Before • Jan–Mar 2023
-            </div>
-            <button
-              type="button"
-              onClick={() => setFocusTarget(null)}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1 text-xs font-semibold text-mau-deep shadow-md backdrop-blur transition hover:bg-white"
-              title="Reset zoom to selected monitoring scope"
+            {/* Synchronized Clipped BEFORE (2023) Map */}
+            <div
+              className="pointer-events-none absolute inset-0 z-[410]"
+              style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
             >
-              <Maximize2 className="h-3 w-3" />
-              Fit Scope
-            </button>
-          </div>
+              <MapContainer
+                center={syncCenter}
+                zoom={syncZoom}
+                zoomControl={false}
+                attributionControl={false}
+                dragging={false}
+                scrollWheelZoom={false}
+                doubleClickZoom={false}
+                boxZoom={false}
+                keyboard={false}
+                className="h-full w-full"
+              >
+                <TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+                {pilotOverlay?.before_2023 && siteKey === 'kenya_mau' && (
+                  <ImageOverlay
+                    url={pilotOverlay.before_2023}
+                    bounds={pilotOverlay.bounds}
+                    opacity={0.94}
+                  />
+                )}
+                {renderPolygons(false)}
+                <BeforeMapFollower center={syncCenter} zoom={syncZoom} />
+              </MapContainer>
+            </div>
 
-          <div className="pointer-events-none absolute right-4 top-3.5 z-[430] rounded-lg bg-red-600 px-3 py-1 text-xs font-semibold text-white shadow-md">
-            After • Jan–Mar 2026
-          </div>
+            {/* Top Map Controls */}
+            <div className="absolute left-14 top-3.5 z-[430] flex flex-wrap items-center gap-2">
+              <div className="pointer-events-none rounded-lg bg-white/95 px-3 py-1 text-xs font-semibold text-slate-800 shadow-md">
+                Before (2023)
+              </div>
+              <button
+                type="button"
+                onClick={() => setFocusTarget(null)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1 text-xs font-semibold text-mau-deep shadow-md hover:bg-white"
+              >
+                <Maximize2 className="h-3 w-3" />
+                Fit Scope
+              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowLayerMenu((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-md hover:bg-white"
+                >
+                  <Layers className="h-3.5 w-3.5 text-mau-emerald" />
+                  Layers
+                </button>
+                {showLayerMenu && (
+                  <div className="mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-xl">
+                    <label className="flex items-center justify-between py-1">
+                      <span>AI + Consensus Alerts</span>
+                      <input
+                        type="checkbox"
+                        checked={showAiAlerts}
+                        onChange={(e) => setShowAiAlerts(e.target.checked)}
+                      />
+                    </label>
+                    <label className="flex items-center justify-between py-1">
+                      <span>Greenness Index (NDVI)</span>
+                      <input
+                        type="checkbox"
+                        checked={showNdvi}
+                        onChange={(e) => setShowNdvi(e.target.checked)}
+                      />
+                    </label>
+                    <label className="flex items-center justify-between py-1">
+                      <span>Hansen Historical Loss</span>
+                      <input
+                        type="checkbox"
+                        checked={showHansen}
+                        onChange={(e) => setShowHansen(e.target.checked)}
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            </div>
 
-          {/* Draggable Vertical Split Divider */}
-          <div
-            className="absolute inset-y-0 z-[440] w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.55)]"
-            style={{ left: `${splitPct}%` }}
-          >
-            <button
-              type="button"
-              aria-label="Drag Before and After satellite slider"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                setDraggingSplit(true);
-              }}
-              className="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-slate-200 bg-white text-mau-deep shadow-lg transition hover:scale-105 touch-none"
+            <div className="pointer-events-none absolute right-4 top-3.5 z-[430] rounded-lg bg-red-600 px-3 py-1 text-xs font-semibold text-white shadow-md">
+              After (2026)
+            </div>
+
+            {/* Split Slider Handle */}
+            <div
+              className="absolute inset-y-0 z-[440] w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.55)]"
+              style={{ left: `${splitPct}%` }}
             >
-              <MoveHorizontal className="h-4 w-4" />
-            </button>
-          </div>
+              <button
+                type="button"
+                aria-label="Drag Before and After satellite slider"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setDraggingSplit(true);
+                }}
+                className="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-slate-200 bg-white text-mau-deep shadow-lg touch-none"
+              >
+                <MoveHorizontal className="h-4 w-4" />
+              </button>
+            </div>
 
-          {/* Phase 2 Site Overlay Notice when viewing Mt. Kenya or Aberdare */}
-          {siteKey !== 'kenya_mau' && (
-            <div className="absolute left-1/2 top-16 z-[450] -translate-x-1/2 rounded-xl border border-amber-200 bg-white/95 px-4 py-2.5 text-center shadow-lg backdrop-blur">
-              <p className="text-xs font-bold text-slate-900">
-                {activeSite.name} — {activeSite.status}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-600">{activeSite.description}</p>
-            </div>
-          )}
-
-          {/* Bottom-Left Map Legend */}
-          <div className="absolute bottom-4 left-4 z-[430] rounded-xl border border-slate-200 bg-white/95 px-3.5 py-2.5 shadow-lg backdrop-blur">
-            <div className="mb-1.5 text-[11px] font-bold text-slate-800">Polygon Legend</div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-red-600" />
-                High Confidence
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-amber-600" />
-                Medium Confidence
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" />
-                Human Verified
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-slate-500" />
-                False Alarm
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT: Control & Investigation Sidebar (30%) */}
-        <aside className="flex w-full flex-col gap-3.5 overflow-y-auto border-l border-slate-200 bg-slate-50 p-4 lg:h-full lg:w-[30%]">
-          {/* Top KPI Strip */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-slate-500">Monitored</div>
-              <div className="mt-1 text-base font-extrabold tabular-nums text-slate-900">
-                {siteKey === 'kenya_mau'
-                  ? `${activeScope.area_km2.toLocaleString()} km²`
-                  : 'Queued'}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-slate-500">Flagged Loss</div>
-              <div className="mt-1 text-base font-extrabold tabular-nums text-red-600">
-                {siteKey === 'kenya_mau' ? `${totalFlaggedHa} ha` : '—'}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-              <div className="text-[11px] font-medium text-slate-500">Pending Checks</div>
-              <div className="mt-1 text-base font-extrabold tabular-nums text-amber-700">
-                {siteKey === 'kenya_mau' ? `${pendingCount} Alerts` : '0 Alerts'}
+            {/* Compact Legend */}
+            <div className="absolute bottom-4 left-4 z-[430] rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-[11px] shadow-lg">
+              <div className="flex flex-wrap items-center gap-3 text-slate-700">
+                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-red-600" /> Urgent</span>
+                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-amber-600" /> Review</span>
+                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" /> Verified</span>
+                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-slate-500" /> False Alarm</span>
               </div>
             </div>
           </div>
 
-          {/* Satellite Layer Toggles */}
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Satellite Layers
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-mau-deep">
-                <Zap className="h-2.5 w-2.5" />
-                Auto-SMS ≥85%
-              </span>
-            </div>
-            <div className="space-y-2.5">
-              <LayerToggleRow
-                title="AI CNN Loss Alerts"
-                subtitle="HF U-Net + 2-of-3 consensus polygons"
-                checked={showAiAlerts}
-                onChange={setShowAiAlerts}
-              />
-              <LayerToggleRow
-                title="NDVI Vegetation Baseline"
-                subtitle="2023 healthy canopy index & dNDVI drop"
-                checked={showNdvi}
-                onChange={setShowNdvi}
-              />
-              <LayerToggleRow
-                title="Hansen Reference Layer"
-                subtitle="Annual global forest baseline (2023–2025)"
-                checked={showHansen}
-                onChange={setShowHansen}
-              />
-            </div>
-          </div>
+          {/* Uncluttered Right Dispatch Sidebar (35%) */}
+          <aside className="flex w-full flex-col gap-3.5 overflow-y-auto border-l border-slate-200 bg-white p-4 lg:h-full lg:w-[35%]">
+            {/* Site + Changeable km² Scope Controls */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="relative">
+                <select
+                  aria-label="Forest reserve"
+                  value={siteKey}
+                  onChange={(e) => {
+                    setSiteKey(e.target.value);
+                    setFocusTarget(null);
+                  }}
+                  className="w-full appearance-none rounded-lg border border-slate-200 bg-slate-50 py-2 pl-3 pr-7 text-xs font-semibold text-slate-800 outline-none focus:border-mau-deep"
+                >
+                  {Object.values(STUDY_SITES).map((site) => (
+                    <option key={site.id} value={site.id}>
+                      {site.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              </div>
 
-          {/* Hotspot Inspector & SMS Dispatch Card */}
-          {selectedFeature && siteKey === 'kenya_mau' && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="text-base font-bold text-slate-900">
-                      Hotspot #{selectedFeature.properties.polygon_id}
+              <div className="relative">
+                <select
+                  aria-label="Monitoring area size"
+                  value={scopeKey}
+                  onChange={(e) => {
+                    setScopeKey(e.target.value);
+                    setFocusTarget(null);
+                  }}
+                  className="w-full appearance-none rounded-lg border border-emerald-200 bg-emerald-50 py-2 pl-3 pr-7 text-xs font-semibold text-mau-deep outline-none focus:border-mau-deep"
+                >
+                  {Object.values(MONITORING_SCOPES).map((scope) => (
+                    <option key={scope.id} value={scope.id}>
+                      {scope.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mau-deep" />
+              </div>
+            </div>
+
+            {/* 3 Simple KPI Cards */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-center">
+                <div className="text-base font-extrabold tabular-nums text-slate-900">
+                  {siteKey === 'kenya_mau' ? `${activeScope.area_km2.toLocaleString()} km²` : 'Queued'}
+                </div>
+                <div className="text-[11px] text-slate-500">Area Zone</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-center">
+                <div className="text-base font-extrabold tabular-nums text-red-600">
+                  {siteKey === 'kenya_mau' ? `${totalFlaggedHa} ha` : '—'}
+                </div>
+                <div className="text-[11px] text-slate-500">Flagged Loss</div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-center">
+                <div className="text-base font-extrabold tabular-nums text-amber-700">
+                  {siteKey === 'kenya_mau' ? pendingCount : 0}
+                </div>
+                <div className="text-[11px] text-slate-500">To Check</div>
+              </div>
+            </div>
+
+            {/* Selected Alert Dispatch Card */}
+            {selectedFeature && siteKey === 'kenya_mau' && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900">
+                      #{selectedFeature.properties.polygon_id} —{' '}
+                      {selectedFeature.properties.sector_name || 'Mau Sector'}
                     </h2>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFocusTarget([
-                          selectedFeature.properties.centroid_lat,
-                          selectedFeature.properties.centroid_lng,
-                        ])
-                      }
-                      className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-mau-deep"
-                      title="Zoom map to hotspot"
-                    >
-                      <Crosshair className="h-3.5 w-3.5" />
-                    </button>
+                    <p className="text-xs text-slate-500">
+                      {selectedFeature.properties.area_ha} ha •{' '}
+                      {formatCoords(
+                        selectedFeature.properties.centroid_lat,
+                        selectedFeature.properties.centroid_lng
+                      )}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-500">{selectedFeature.properties.catchment}</p>
-                </div>
-
-                <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200">
-                  {Math.round(selectedFeature.properties.confidence_score * 100)}% Confidence
-                </span>
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-3 border-y border-slate-100 py-3 text-xs">
-                <div>
-                  <div className="text-[11px] text-slate-400">Coordinates</div>
-                  <div className="mt-0.5 font-mono font-semibold text-slate-800">
-                    {formatCoords(
-                      selectedFeature.properties.centroid_lat,
-                      selectedFeature.properties.centroid_lng
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-400">Area Affected</div>
-                  <div className="mt-0.5 font-bold tabular-nums text-slate-900">
-                    {selectedFeature.properties.area_ha} ha
-                  </div>
-                </div>
-                <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="text-slate-500">
-                    Consensus:{' '}
-                    <strong className="text-slate-700">
-                      {selectedFeature.properties.consensus_agreement}
-                    </strong>
-                  </span>
                   <span
-                    className={`rounded-full border px-2 py-0.5 font-semibold ${
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                       STATUS_META[selectedFeature.properties.status]?.badgeClass
                     }`}
                   >
                     {STATUS_META[selectedFeature.properties.status]?.label}
                   </span>
                 </div>
-              </div>
 
-              {/* Hybrid Auto-Dispatch Indicator */}
-              <div className="mt-3 flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px]">
-                <span className="font-medium text-slate-600">SMS Dispatch Rule</span>
-                {selectedFeature.properties.auto_dispatched ? (
-                  <span className="font-semibold text-mau-emerald">
-                    Auto-Dispatched (≥85% Conf)
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-mau-deep ring-1 ring-emerald-200">
+                    {Math.round(selectedFeature.properties.confidence_score * 100)}% Match (
+                    {selectedFeature.properties.consensus_votes || 2} Satellites Agree)
                   </span>
-                ) : (
-                  <span className="font-semibold text-amber-700">
-                    Coordinator Review (&lt;85%)
-                  </span>
+                  {selectedFeature.properties.auto_dispatched && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                      <Zap className="h-3 w-3 text-mau-emerald" />
+                      Auto-SMS Active (≥85%)
+                    </span>
+                  )}
+                </div>
+
+                {/* Assign Verified Ranger */}
+                <div className="mt-4">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Assign Verified Ranger
+                  </label>
+                  <select
+                    value={selectedFeature.properties.assigned_ranger_id || 'RNG-04'}
+                    onChange={(e) =>
+                      onAssignRanger(selectedFeature.properties.polygon_id, e.target.value)
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-mau-deep"
+                  >
+                    {rangers.map((r) => (
+                      <option key={r.user_id} value={r.user_id}>
+                        {r.name} ({r.user_id}) • {r.sector}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSendSms}
+                  className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-xl bg-mau-deep px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-mau-emerald"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  Dispatch SMS to Ranger
+                </button>
+
+                {smsToast && smsToast.id === selectedFeature.properties.polygon_id && (
+                  <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-[11px] text-slate-700">
+                    <div className="flex items-center justify-between font-bold text-mau-deep">
+                      <span className="flex items-center gap-1">
+                        <Send className="h-3 w-3" />
+                        SMS Sent to {smsToast.to}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onSwitchRole('ranger')}
+                        className="underline"
+                      >
+                        Open Ranger App →
+                      </button>
+                    </div>
+                    <p className="mt-1 font-mono text-[10px] text-slate-600">{smsToast.text}</p>
+                  </div>
                 )}
               </div>
+            )}
 
-              {/* Dispatch SMS CTA */}
-              <button
-                type="button"
-                onClick={handleSendSms}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-mau-deep px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-mau-emerald"
-              >
-                <MessageSquare className="h-4 w-4" />
-                {selectedFeature.properties.sms_dispatched
-                  ? 'Resend SMS Alert to Ranger'
-                  : 'Send SMS Alert to Ranger'}
-              </button>
-
-              {/* SMS Sandbox Preview Toast */}
-              {smsToast && smsToast.id === selectedFeature.properties.polygon_id && (
-                <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-[11px] text-slate-700">
-                  <div className="flex items-center justify-between font-bold text-mau-deep">
-                    <span className="flex items-center gap-1">
-                      <Send className="h-3 w-3" />
-                      Africa&apos;s Talking SMS Queued ({smsToast.to})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onSwitchToRanger}
-                      className="underline hover:text-mau-emerald"
-                    >
-                      Open Field View →
-                    </button>
-                  </div>
-                  <p className="mt-1 font-mono text-[10px] leading-relaxed text-slate-600">
-                    {smsToast.text}
-                  </p>
-                </div>
-              )}
-
-              {/* Human Verification Status Controls */}
-              <div className="mt-3.5">
-                <div className="mb-2 text-[11px] font-semibold text-slate-500">
-                  Verification Status (Human-in-the-Loop)
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
+            {/* Quick Sector Alert List */}
+            {siteKey === 'kenya_mau' && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <span>Alerts in Zone ({scopedAlerts.length})</span>
                   <button
                     type="button"
-                    onClick={() =>
-                      onUpdateStatus(selectedFeature.properties.polygon_id, 'confirmed_clearing')
-                    }
-                    className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition ${
-                      selectedFeature.properties.status === 'confirmed_clearing'
-                        ? 'border-red-300 bg-red-50 text-red-700'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
+                    onClick={() => setActiveTab('audit')}
+                    className="normal-case text-mau-deep hover:underline"
                   >
-                    <CheckCircle2 className="h-3 w-3 shrink-0" />
-                    <span className="truncate">Confirmed</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateStatus(selectedFeature.properties.polygon_id, 'natural_fire')
-                    }
-                    className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition ${
-                      selectedFeature.properties.status === 'natural_fire'
-                        ? 'border-amber-300 bg-amber-50 text-amber-800'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Flame className="h-3 w-3 shrink-0" />
-                    <span className="truncate">Natural/Fire</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateStatus(selectedFeature.properties.polygon_id, 'false_alarm')
-                    }
-                    className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition ${
-                      selectedFeature.properties.status === 'false_alarm'
-                        ? 'border-slate-400 bg-slate-100 text-slate-800'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <XCircle className="h-3 w-3 shrink-0" />
-                    <span className="truncate">False Alarm</span>
+                    Full Audit Table →
                   </button>
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* Quick Alert List for Switching Hotspots */}
-          {siteKey === 'kenya_mau' && (
-            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Active Queue ({scopedAlerts.length})
-              </div>
-              <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                {scopedAlerts.map((f) => {
-                  const p = f.properties;
-                  const active = selectedFeature?.properties.polygon_id === p.polygon_id;
-                  return (
-                    <button
-                      key={p.polygon_id}
-                      type="button"
-                      onClick={() => {
-                        onSelectAlert(p.polygon_id);
-                        setFocusTarget([p.centroid_lat, p.centroid_lng]);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
-                        active ? 'bg-emerald-50 ring-1 ring-emerald-200' : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      <div>
-                        <span className="font-bold text-slate-800">#{p.polygon_id}</span>
-                        <span className="ml-2 text-slate-500">{p.area_ha} ha</span>
-                      </div>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                          STATUS_META[p.status]?.badgeClass
+                <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                  {scopedAlerts.map((f) => {
+                    const p = f.properties;
+                    const active = selectedFeature?.properties.polygon_id === p.polygon_id;
+                    return (
+                      <button
+                        key={p.polygon_id}
+                        type="button"
+                        onClick={() => {
+                          onSelectAlert(p.polygon_id);
+                          setFocusTarget([p.centroid_lat, p.centroid_lng]);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-lg bg-white px-2.5 py-2 text-left text-xs ring-1 transition ${
+                          active ? 'ring-mau-emerald bg-emerald-50/50' : 'ring-slate-200 hover:bg-slate-50'
                         }`}
                       >
-                        {STATUS_META[p.status]?.label}
-                      </span>
-                    </button>
+                        <div>
+                          <span className="font-bold text-slate-900">#{p.polygon_id}</span>
+                          <span className="ml-2 text-slate-500">{p.area_ha} ha</span>
+                        </div>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                            STATUS_META[p.status]?.badgeClass
+                          }`}
+                        >
+                          {STATUS_META[p.status]?.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {/* TAB 2: VERIFICATION AUDIT */}
+      {activeTab === 'audit' && (
+        <div className="mx-auto w-full max-w-6xl flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-extrabold text-slate-900">Verification Audit Log</h1>
+              <p className="text-sm text-slate-500">
+                Track every satellite-flagged area and what assigned rangers confirmed on patrol.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleExportReport('html')}
+                className="inline-flex items-center gap-2 rounded-xl bg-mau-deep px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-mau-emerald"
+              >
+                <Download className="h-4 w-4" />
+                Export Station Audit (PDF / Print)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportReport('csv')}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                CSV
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-2xl font-extrabold text-slate-900">{alerts.length}</div>
+              <div className="text-xs text-slate-500">Flagged Areas</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-2xl font-extrabold text-mau-emerald">{confirmedCount}</div>
+              <div className="text-xs text-slate-500">Confirmed Illegal</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-2xl font-extrabold text-amber-600">
+                {alerts.filter((f) => f.properties.status === 'unverified').length}
+              </div>
+              <div className="text-xs text-slate-500">Pending Patrol</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-2xl font-extrabold text-slate-500">{falseAlarmCount}</div>
+              <div className="text-xs text-slate-500">False Alarms</div>
+            </div>
+          </div>
+
+          <div className="mt-6 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-4 py-3 font-bold">Alert ID &amp; Sector</th>
+                  <th className="px-4 py-3 font-bold">Area</th>
+                  <th className="px-4 py-3 font-bold">Assigned Ranger</th>
+                  <th className="px-4 py-3 font-bold">Ground Cause</th>
+                  <th className="px-4 py-3 font-bold">Verified Date</th>
+                  <th className="px-4 py-3 font-bold">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {alerts.slice(0, 25).map((f) => {
+                  const p = f.properties;
+                  const r = rangers.find((rg) => rg.user_id === p.assigned_ranger_id);
+                  return (
+                    <tr key={p.polygon_id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3">
+                        <div className="font-bold text-slate-900">#{p.polygon_id}</div>
+                        <div className="text-[11px] text-slate-500">{p.sector_name || 'Mau'}</div>
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-slate-800">{p.area_ha} ha</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-800">{r?.name || 'Ranger Kiprop'}</div>
+                        <div className="text-[11px] text-slate-400">{p.assigned_ranger_id || 'RNG-04'}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            STATUS_META[p.status]?.badgeClass
+                          }`}
+                        >
+                          {STATUS_META[p.status]?.shortLabel}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{p.verified_at || '—'}</td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectAlert(p.polygon_id);
+                            setFocusTarget([p.centroid_lat, p.centroid_lng]);
+                            setActiveTab('map');
+                          }}
+                          className="font-bold text-mau-deep hover:underline"
+                        >
+                          View on Map
+                        </button>
+                      </td>
+                    </tr>
                   );
                 })}
-              </div>
-            </div>
-          )}
-        </aside>
-      </div>
-    </div>
-  );
-}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
-function LayerToggleRow({ title, subtitle, checked, onChange }) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-3">
-      <div>
-        <div className="text-xs font-semibold text-slate-800">{title}</div>
-        <div className="text-[11px] text-slate-500">{subtitle}</div>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-mau-deep' : 'bg-slate-200'
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
-            checked ? 'translate-x-4' : 'translate-x-0.5'
-          }`}
-        />
-      </button>
-    </label>
+      {/* TAB 3: STATION REPORTS */}
+      {activeTab === 'reports' && (
+        <div className="mx-auto w-full max-w-5xl flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-extrabold text-slate-900">Station Clearing Reports</h1>
+              <p className="text-sm text-slate-500">
+                Sector-level forest loss and verification summaries for KFS &amp; partner NGOs.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleExportReport('html')}
+                className="inline-flex items-center gap-2 rounded-xl bg-mau-deep px-4 py-2.5 text-xs font-bold text-white hover:bg-mau-emerald"
+              >
+                <FileText className="h-4 w-4" />
+                Printable Station Audit
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportReport('csv')}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <Download className="h-4 w-4" />
+                Download CSV
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            {sectorBreakdown.map((row) => (
+              <div key={row.sector} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-slate-900">{row.sector}</h3>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-mau-deep">
+                    {row.count} Alerts
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="text-slate-500">Flagged Area</div>
+                    <div className="mt-0.5 text-lg font-extrabold text-slate-900">
+                      {row.area_ha.toFixed(1)} ha
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="text-slate-500">Rangers Confirmed</div>
+                    <div className="mt-0.5 text-lg font-extrabold text-mau-emerald">
+                      {row.verified} / {row.count}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: VERIFIED STATION RANGERS ROSTER */}
+      {activeTab === 'rangers' && (
+        <div className="mx-auto w-full max-w-5xl flex-1 overflow-y-auto p-4 sm:p-6">
+          <h1 className="text-2xl font-extrabold text-slate-900">Verified Station Rangers</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Rangers verified under Eastern Mau Station who can receive SMS dispatches and log ground checks.
+          </p>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            {rangers.map((r) => (
+              <div key={r.user_id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="text-base font-bold text-slate-900">{r.name}</div>
+                    <div className="text-xs font-medium text-slate-500">
+                      {r.user_id} • {r.sector}
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-mau-emerald">
+                    Verified Patrol
+                  </span>
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-600">
+                  <span className="font-mono">{r.phone}</span>
+                  <span>
+                    Pending: <strong>{r.pending_count ?? 0}</strong> • Checked:{' '}
+                    <strong>{r.verified_count ?? 0}</strong>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <form
+            onSubmit={handleCreateRanger}
+            className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <UserPlus className="h-4 w-4 text-mau-emerald" />
+              Add &amp; Verify Station Ranger
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                placeholder="Ranger full name"
+                value={newRangerName}
+                onChange={(e) => setNewRangerName(e.target.value)}
+                className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-mau-deep"
+              />
+              <input
+                type="tel"
+                placeholder="+2547..."
+                value={newRangerPhone}
+                onChange={(e) => setNewRangerPhone(e.target.value)}
+                className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-mau-deep"
+              />
+              <select
+                value={newRangerSector}
+                onChange={(e) => setNewRangerSector(e.target.value)}
+                className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-mau-deep"
+              >
+                <option>Njoro Sector</option>
+                <option>Molo Sector</option>
+                <option>Mara Sector</option>
+                <option>Sondu Sector</option>
+              </select>
+            </div>
+            <div className="mt-3 flex items-center justify-between">
+              <span className="text-xs text-mau-emerald">{rangerSavedMsg}</span>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-mau-deep px-4 py-2 text-xs font-bold text-white hover:bg-mau-emerald"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Verify &amp; Add Ranger
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
   );
 }

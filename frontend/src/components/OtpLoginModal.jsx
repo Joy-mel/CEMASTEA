@@ -1,12 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, MessageSquare, Shield, Compass, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Shield, Compass, Building2, CheckCircle2 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 const DEMO_OTP = '482910';
 
+const ROLE_OPTIONS = [
+  {
+    id: 'ranger',
+    label: 'Field Ranger',
+    subtitle: 'Verify alerts on patrol',
+    defaultPhone: '712 884 210',
+    icon: Compass,
+  },
+  {
+    id: 'coordinator',
+    label: 'Station Coordinator',
+    subtitle: 'Dispatch & audit alerts',
+    defaultPhone: '711 220 330',
+    icon: Shield,
+  },
+  {
+    id: 'ngo',
+    label: 'NGO Officer',
+    subtitle: 'EUDR checks & reports',
+    defaultPhone: '720 991 100',
+    icon: Building2,
+  },
+];
+
 export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
-  const [step, setStep] = useState(1); // 1 = Phone Entry, 2 = OTP Verification
-  const [role, setRole] = useState('ranger'); // 'ranger' | 'coordinator'
+  const [step, setStep] = useState(1);
+  const [role, setRole] = useState('ranger');
   const [phoneDigits, setPhoneDigits] = useState('712 884 210');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [sandboxHint, setSandboxHint] = useState(DEMO_OTP);
@@ -21,6 +45,11 @@ export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
   }, [step, countdown]);
 
   const cleanPhone = phoneDigits.replace(/\s+/g, '');
+
+  const handleSelectRole = (opt) => {
+    setRole(opt.id);
+    setPhoneDigits(opt.defaultPhone);
+  };
 
   const handleSendCode = async (e) => {
     e.preventDefault();
@@ -92,12 +121,33 @@ export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
       }
     }
 
-    onAuthenticated({
-      role,
-      phone: `+254 ${phoneDigits.trim()}`,
-      name: role === 'coordinator' ? 'Wanjiku Kamau' : 'Ranger Kiprop',
-      roleLabel: role === 'coordinator' ? 'Station Coordinator' : 'Forest Ranger',
-    });
+    const fallbackUsers = {
+      ranger: {
+        user_id: 'RNG-04',
+        name: 'Ranger Kiprop',
+        role: 'ranger',
+        roleLabel: 'Field Ranger',
+        station_or_org: 'Eastern Mau Station',
+        sector: 'Njoro Sector',
+      },
+      coordinator: {
+        user_id: 'CRD-01',
+        name: 'Wanjiku Kamau',
+        role: 'coordinator',
+        roleLabel: 'Station Coordinator',
+        station_or_org: 'Eastern Mau Station',
+        sector: 'All Mau Sectors',
+      },
+      ngo: {
+        user_id: 'NGO-02',
+        name: 'Amina K.',
+        role: 'ngo',
+        roleLabel: 'NGO Officer',
+        station_or_org: 'WWF-Kenya / Mau Agroforestry',
+        sector: 'Eastern Mau Buffer',
+      },
+    };
+    onAuthenticated({ ...fallbackUsers[role], phone: `+254 ${phoneDigits.trim()}` });
   };
 
   const fillDemoOtp = () => {
@@ -118,17 +168,14 @@ export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
         </button>
       </div>
 
-      {/* Brand Header */}
-      <div className="mb-6 flex flex-col items-center text-center">
+      <div className="mb-5 flex flex-col items-center text-center">
         <BrandLogo />
         <p className="mt-2 text-xs font-medium text-slate-500">
-          Passwordless field &amp; command access via Africa&apos;s Talking SMS
+          Passwordless access stamped to your verified role ID
         </p>
       </div>
 
-      {/* Auth Card */}
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/60 sm:p-7">
-        {/* Step Indicator */}
         <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
           <button
             type="button"
@@ -144,50 +191,49 @@ export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
               step === 2 ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
             }`}
           >
-            2. OTP Verification
+            2. SMS Code
           </div>
         </div>
 
         {step === 1 ? (
           <form onSubmit={handleSendCode} className="mt-6">
-            <h1 className="text-xl font-bold text-slate-900">Sign in with your Kenyan mobile</h1>
+            <h1 className="text-xl font-bold text-slate-900">Sign in with your phone</h1>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Enter your registered patrol or station number to receive a one-time SMS code.
+              Choose your role so every action is logged under your verified station or NGO ID.
             </p>
 
-            {/* Role Selector */}
-            <div className="mt-5">
-              <label className="block text-xs font-semibold text-slate-700">Select Role</label>
-              <div className="mt-2 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setRole('ranger')}
-                  className={`flex flex-col items-center gap-1.5 rounded-xl border p-3.5 text-center transition ${
-                    role === 'ranger'
-                      ? 'border-mau-emerald bg-emerald-50/80 text-mau-deep ring-1 ring-mau-emerald'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <Compass className="h-4 w-4" />
-                  <span className="text-xs font-bold">Forest Ranger</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setRole('coordinator')}
-                  className={`flex flex-col items-center gap-1.5 rounded-xl border p-3.5 text-center transition ${
-                    role === 'coordinator'
-                      ? 'border-mau-emerald bg-emerald-50/80 text-mau-deep ring-1 ring-mau-emerald'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <Shield className="h-4 w-4" />
-                  <span className="text-xs font-bold">Station Coordinator</span>
-                </button>
-              </div>
+            {/* 3 Clear Role Cards */}
+            <div className="mt-4 space-y-2.5">
+              {ROLE_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = role === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelectRole(opt)}
+                    className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition ${
+                      active
+                        ? 'border-mau-emerald bg-emerald-50/70 text-mau-deep ring-1 ring-mau-emerald'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                        active ? 'bg-white text-mau-deep shadow-sm' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold">{opt.label}</div>
+                      <div className="text-[11px] text-slate-500">{opt.subtitle}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Mobile Number */}
             <div className="mt-5">
               <label htmlFor="phone-input" className="block text-xs font-semibold text-slate-700">
                 Kenyan Mobile Number
@@ -217,7 +263,7 @@ export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-mau-deep px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-mau-emerald"
             >
               <MessageSquare className="h-4 w-4" />
-              Send Verification Code
+              Send SMS Code
             </button>
           </form>
         ) : (
@@ -226,12 +272,11 @@ export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
               Sent to <span className="font-semibold text-slate-800">+254 {phoneDigits}</span> as{' '}
               <span className="font-semibold text-mau-deep">
-                {role === 'coordinator' ? 'Station Coordinator' : 'Forest Ranger'}
+                {ROLE_OPTIONS.find((r) => r.id === role)?.label}
               </span>
               .
             </p>
 
-            {/* Hackathon Sandbox Hint */}
             <div className="mt-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-mau-deep">
               <span>
                 AT Sandbox Demo OTP:{' '}
@@ -246,7 +291,6 @@ export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
               </button>
             </div>
 
-            {/* 6 OTP Boxes */}
             <div className="mt-5 grid grid-cols-6 gap-2">
               {otp.map((digit, idx) => (
                 <input
@@ -286,15 +330,11 @@ export function OtpLoginModal({ apiBase = null, onBack, onAuthenticated }) {
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-mau-deep px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-mau-emerald"
             >
               <CheckCircle2 className="h-4 w-4" />
-              Verify &amp; Enter Dashboard
+              Verify &amp; Enter Workspace
             </button>
           </form>
         )}
       </div>
-
-      <p className="mt-5 text-center text-[11px] font-medium text-slate-400">
-        Authorized Kenya Forest Service &amp; CFA patrol personnel only.
-      </p>
     </div>
   );
 }

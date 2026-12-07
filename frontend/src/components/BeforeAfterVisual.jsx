@@ -22,7 +22,7 @@ export function BeforeAfterVisual() {
       <div className="mb-3 flex items-center justify-between text-xs">
         <div className="flex items-center gap-2 font-semibold text-slate-700">
           <span className="h-2 w-2 rounded-full bg-mau-emerald" />
-          Eastern Mau Sector • #MAU-01
+          Njoro Sector • #NJR-01
         </div>
         <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-700 ring-1 ring-amber-200">
           89% AI Confidence

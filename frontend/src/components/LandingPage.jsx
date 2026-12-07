@@ -88,9 +88,9 @@ export function LandingPage({ onExploreDemo, onOpenLogin }) {
               Early Satellite Intelligence for Kenya&apos;s Water Towers
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-              MauWatch pairs free Sentinel-2 optical imagery and Sentinel-1 radar with AI change detection to
-              pinpoint possible tree-cover loss across Eastern Mau—routing verified coordinates straight to
-              patrol rangers via SMS.
+              MauWatch combines 4 satellite layers (Sentinel-2, Sentinel-1 radar, GFW, and Hansen) with AI
+              change detection to alert local rangers via SMS—and deliver Dec 31, 2020 EUDR deforestation-free
+              audit reports for conservation NGOs and Kenyan exporters.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <button
@@ -134,10 +134,10 @@ export function LandingPage({ onExploreDemo, onOpenLogin }) {
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-mau-emerald">
                 <Satellite className="h-5 w-5" />
               </div>
-              <h3 className="mt-4 text-base font-bold text-slate-900">1. Multi-Sensor Satellite Scan</h3>
+              <h3 className="mt-4 text-base font-bold text-slate-900">1. 4-Sensor Satellite Scan</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Free 10 m-resolution Sentinel-2 optical composites and cloud-penetrating Sentinel-1 SAR radar
-                compare 2023 baselines against 2026 targets across Eastern Mau.
+                Free 10 m Sentinel-2 optical photos, cloud-piercing Sentinel-1 radar, GFW, and Hansen
+                compare 2020–2026 baselines across the Mau Forest Complex.
               </p>
             </div>
 
@@ -145,10 +145,10 @@ export function LandingPage({ onExploreDemo, onOpenLogin }) {
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-mau-emerald">
                 <Cpu className="h-5 w-5" />
               </div>
-              <h3 className="mt-4 text-base font-bold text-slate-900">2. AI Change Detection &amp; SMS Alert</h3>
+              <h3 className="mt-4 text-base font-bold text-slate-900">2. AI Alert &amp; Station Dispatch</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Trained on a 2-of-3 consensus mask (Hansen + GFW + Sentinel-1), our U-Net flags canopy loss
-                polygons and dispatches coordinates via Africa&apos;s Talking SMS.
+                When satellites agree trees disappeared, station coordinators dispatch verified sector rangers
+                via Africa&apos;s Talking SMS with exact GPS directions.
               </p>
             </div>
 
@@ -156,10 +156,10 @@ export function LandingPage({ onExploreDemo, onOpenLogin }) {
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-mau-emerald">
                 <ClipboardCheck className="h-5 w-5" />
               </div>
-              <h3 className="mt-4 text-base font-bold text-slate-900">3. Ranger Ground Verification</h3>
+              <h3 className="mt-4 text-base font-bold text-slate-900">3. Ranger Proof &amp; NGO EUDR Reports</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Patrol rangers navigate offline to the flagged coordinates and log ground truth—illegal
-                clearing, fire/natural loss, or false alarm—in seconds.
+                Free CFA rangers verify what happened on the ground, while Conservation &amp; Agroforestry NGOs
+                pay for verified EUDR audit reports for buffer-zone farms.
               </p>
             </div>
           </div>

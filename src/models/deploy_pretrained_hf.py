@@ -64,14 +64,14 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return round(2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a)), 1)
 
 
-def assign_catchment(lat: float, lng: float) -> str:
+def assign_catchment(lat: float, lng: float) -> tuple[str, str, str, str]:
     if lng >= 35.85 and lat >= -0.52:
-        return "Njoro River Basin Catchment"
+        return "Njoro River Basin Catchment", "Njoro Sector", "NJR", "RNG-04"
     if lng < 35.85 and lat >= -0.52:
-        return "Molo River Upper Catchment"
+        return "Molo River Upper Catchment", "Molo Sector", "MOL", "RNG-07"
     if lat < -0.52 and lng >= 35.72:
-        return "Mara River Headwaters"
-    return "Sondu-Miriu Basin Catchment"
+        return "Mara River Headwaters", "Mara Sector", "MAR", "RNG-09"
+    return "Sondu-Miriu Basin Catchment", "Sondu Sector", "SND", "RNG-11"
 
 
 def load_hf_unet(device: torch.device) -> torch.nn.Module:
@@ -287,16 +287,27 @@ def main(max_scored_polygons: int = 45, min_area_ha: float = 0.25) -> None:
     gdf_selected["dndvi"] = dndvi_list
     gdf_selected["confidence_score"] = conf_list
 
-    # Sort final export: pilot sector first by confidence, then rest by confidence/area
-    gdf_selected["polygon_id"] = [f"MAU-{i + 1:03d}" for i in range(len(gdf_selected))]
-
     gdf_wgs = gdf_selected.to_crs("EPSG:4326")
     centroids = gpd.GeoSeries(gdf_selected.geometry.centroid, crs=gdf_selected.crs).to_crs("EPSG:4326")
     gdf_wgs["centroid_lat"] = [round(pt.y, 5) for pt in centroids]
     gdf_wgs["centroid_lng"] = [round(pt.x, 5) for pt in centroids]
-    gdf_wgs["catchment"] = [
+
+    sector_info = [
         assign_catchment(lat, lng) for lat, lng in zip(gdf_wgs["centroid_lat"], gdf_wgs["centroid_lng"])
     ]
+    sector_counters: dict[str, int] = {}
+    polygon_ids, catchments, sectors, ranger_ids = [], [], [], []
+    for catchment, sector_name, prefix, ranger_id in sector_info:
+        sector_counters[prefix] = sector_counters.get(prefix, 0) + 1
+        polygon_ids.append(f"{prefix}-{sector_counters[prefix]:02d}")
+        catchments.append(catchment)
+        sectors.append(sector_name)
+        ranger_ids.append(ranger_id)
+
+    gdf_wgs["polygon_id"] = polygon_ids
+    gdf_wgs["catchment"] = catchments
+    gdf_wgs["sector_name"] = sectors
+    gdf_wgs["assigned_ranger_id"] = ranger_ids
     gdf_wgs["distance_km"] = [
         haversine_km(STATION_LAT, STATION_LNG, lat, lng)
         for lat, lng in zip(gdf_wgs["centroid_lat"], gdf_wgs["centroid_lng"])
