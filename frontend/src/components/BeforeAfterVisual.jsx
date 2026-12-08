@@ -133,7 +133,7 @@ export function BeforeAfterVisual() {
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
         <span className="font-mono text-[11px] text-slate-600">
-          -0.4832° S, 35.9145° E • 2.4 ha flagged
+          -0.5095° S, 35.9138° E • 2.68 ha flagged
         </span>
         <span>Drag slider to inspect canopy change</span>
       </div>
